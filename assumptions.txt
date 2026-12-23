@@ -1,0 +1,91 @@
+** Focused only on booking flow (login->view slots,book,cancel,reschedule and booking History)
+
+** used sample, generated from AI about 10doctors for each location and specialization.(But build for '10,000' records ,we can extend)
+
+** Authentication -> Each patient data get separate account( to show booking history
+
+** slot schedule -> starting from mrg 10am to 8pm , every slottiming is 30mins gap.
+
+** Booking rule -> Bookings can done by user , no doctor approval. User cannot book 2 slots on same date and time even with diff doctors.
+
+** Reschdeule -> when user reschdeule to anotther time or date , the old slot will be claimed as free slot.
+
+** user register -> New suer can be registered using name,gmail,phone number(optional),password 
+
+** 2 or more user cannot book same solt booked by other (even booked at same time it shows already booked to 1-user, booked to another user)
+
+** dropdown option for (specializations,location,date) sorting for Booking History(confirmed,cancelled,Reschdeuled)
+
+** pagination for list.
+
+Preventing Double booking : 
+
+** Conditional Update : update statement execute only if slot BOOKED = AVAILABLE status
+** DB Level Guard : UNIQUE Index bookings(slot_id) where status = 'CONFIRMED' so SQLlite reject duplicate bookings in service layer checks.
+** Duplicate request protection : idempotency-key HTTP header so retrying the same request returns same booking instead of creating duplicate.
+
+** Service layer check ensuring user cannot hold two confired appointments in exact date and time.
+
+** Reschdeuling : 4steps in single transaction- old slot Reschdeuled, Freeing old slot, claiming new slot and insert new confirmed booking slot. rescheduled_from_booking_id
+
+** Authentication - Password hashing with scrypt (python's hashlib) and server side tokens hashed with SHA 256
+** when cancel and reschdeule the auth checks for valid user at endpoint and modify .
+
+API Endpoints :
+
+GET 
+
+- /api/auth/me 
+- /api/doctors/filters
+- /api/doctors
+- /api/doctors/{doctors_id}/slots
+- /api/bookings/{booking_id}/events
+
+POST 
+
+- /api/auth/register
+- /api/auth/login
+- /api/auth/logout
+- /api/bookings
+- /api/bookings/{booking_id}/cancel
+- api/bookings/{booking_id}/reschedule
+
+AI Tools:
+
+#claude : Give me structure of backend(python) + fronted(React) + SQLlite 
+
+appointment-booking/
+├── backend/
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── main.py              # app setup, CORS, error handlers
+│   │   ├── db.py                # connections + write transaction   
+│   │   ├── schema.sql           # tables, constraints, indexes
+│   │   ├── schemas.py           # request validation
+│   │   ├── errors.py
+│   │   ├── deps.py              # "who is logged in" check
+│   │   ├── routers/
+│   │   │   ├── __init__.py
+│   │   │   ├── auth.py          # register, login, logout, me
+│   │   │   ├── doctors.py       # specializations, locations, search, slots
+│   │   │   └── bookings.py      # book, reschedule, cancel, history
+│   │   ├── services/
+│   │   │   ├── __init__.py
+│   │   │   ├── auth.py          # password hashing, sessions
+│   │   │   └── booking.py       # transactional booking logic       
+│   │   └── repositories/
+│   │       ├── __init__.py
+│   │       └── queries.py       # read queries
+│   └── scripts/
+│       └── seed.py              # 10-15 random doctors + slots
+└── frontend/src/
+    ├── main.jsx                 
+    ├── index.css              
+    ├── api.js                   # all backend calls
+    ├── App.jsx                  # login gate
+    ├── AuthPage.jsx             # login + register
+    └── BookingPage.jsx          # doctors, slots, book/reschedule/cancel, history
+
+
+Anti-Gravity : use the above project structure + Problem statement
