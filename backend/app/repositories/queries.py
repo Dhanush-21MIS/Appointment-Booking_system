@@ -94,7 +94,7 @@ def delete_expired_sessions(conn: sqlite3.Connection, now_iso: str) -> None:
 # Doctors & Availability
 # ---------------------------------------------------------------------------
 
-def get_filter_options(conn: sqlite3.Connection) -> dict[str, Any]:
+def get_filter_options(conn: sqlite3.Connection, *, min_date: str | None = None) -> dict[str, Any]:
     specs = [
         row["specialization"]
         for row in conn.execute(
@@ -107,12 +107,21 @@ def get_filter_options(conn: sqlite3.Connection) -> dict[str, Any]:
             "SELECT DISTINCT location FROM doctors ORDER BY location"
         ).fetchall()
     ]
-    dates = [
-        row["slot_date"]
-        for row in conn.execute(
-            "SELECT DISTINCT slot_date FROM slots ORDER BY slot_date"
-        ).fetchall()
-    ]
+    if min_date:
+        dates = [
+            row["slot_date"]
+            for row in conn.execute(
+                "SELECT DISTINCT slot_date FROM slots WHERE slot_date >= ? ORDER BY slot_date",
+                (min_date,),
+            ).fetchall()
+        ]
+    else:
+        dates = [
+            row["slot_date"]
+            for row in conn.execute(
+                "SELECT DISTINCT slot_date FROM slots ORDER BY slot_date"
+            ).fetchall()
+        ]
     total_doctors = int(conn.execute("SELECT COUNT(*) AS c FROM doctors").fetchone()["c"])
     total_slots = int(conn.execute("SELECT COUNT(*) AS c FROM slots").fetchone()["c"])
     available_slots = int(
@@ -147,8 +156,8 @@ def _build_doctor_where(
         params.append(location)
     if search:
         like_term = f"%{search.strip()}%"
-        clauses.append("d.name LIKE ?")
-        params.append(like_term)
+        clauses.append("(d.name LIKE ? OR d.specialization LIKE ? OR d.location LIKE ?)")
+        params.extend([like_term, like_term, like_term])
     if only_available:
         clauses.append(
             """

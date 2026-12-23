@@ -2,16 +2,28 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from app.db import read_connection
 from app.errors import NotFoundError, ValidationError
 from app.repositories import queries
 
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _is_upcoming_slot(slot_date: str, start_time: str) -> bool:
+    now = datetime.now(IST)
+    today_str = now.date().isoformat()
+    if slot_date > today_str:
+        return True
+    if slot_date < today_str:
+        return False
+    return start_time > now.strftime("%H:%M")
+
 
 def _validate_date(slot_date: str | None) -> str:
     if not slot_date:
-        return date.today().isoformat()
+        return datetime.now(IST).date().isoformat()
     try:
         date.fromisoformat(slot_date)
     except ValueError as exc:
@@ -20,8 +32,9 @@ def _validate_date(slot_date: str | None) -> str:
 
 
 def get_filter_options() -> dict:
+    today_str = datetime.now(IST).date().isoformat()
     with read_connection() as conn:
-        return queries.get_filter_options(conn)
+        return queries.get_filter_options(conn, min_date=today_str)
 
 
 def search_doctors(
@@ -82,6 +95,9 @@ def get_doctor_slots(
             slot_date=target_date,
             user_id=user_id,
         )
+    visible_slots = [
+        row for row in slots if _is_upcoming_slot(row["slot_date"], row["start_time"])
+    ]
     return {
         "doctor": dict(doctor),
         "date": target_date,
@@ -97,6 +113,6 @@ def get_doctor_slots(
                 "is_mine": bool(row["is_mine"]),
                 "my_booking_id": row["my_booking_id"],
             }
-            for row in slots
+            for row in visible_slots
         ],
     }

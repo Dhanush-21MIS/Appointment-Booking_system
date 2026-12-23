@@ -136,13 +136,25 @@ def test_search_uses_indexes(temp_db: Path) -> None:
     assert "idx_slots_doctor_date_status" in plan_text
 
 
+def _future_slot_query(db_path: Path, limit: int = 1) -> list[sqlite3.Row]:
+    with read_connection(db_path) as conn:
+        return conn.execute(
+            """
+            SELECT id, doctor_id
+            FROM slots
+            WHERE status = 'AVAILABLE'
+              AND slot_date > (SELECT MIN(slot_date) FROM slots)
+            ORDER BY slot_date, id
+            LIMIT ?;
+            """,
+            (limit,),
+        ).fetchall()
+
+
 def test_idempotent_booking(temp_db: Path) -> None:
     users = _create_users(1)
     uid = int(users[0]["id"])
-    with read_connection(temp_db) as conn:
-        slot_id = int(
-            conn.execute("SELECT id FROM slots WHERE status = 'AVAILABLE' LIMIT 1;").fetchone()[0]
-        )
+    slot_id = int(_future_slot_query(temp_db)[0][0])
 
     first = booking_service.book_slot(
         user_id=uid,
@@ -164,10 +176,7 @@ def test_idempotent_booking(temp_db: Path) -> None:
 
 def test_concurrent_booking_race_20_users(temp_db: Path) -> None:
     users = _create_users(20)
-    with read_connection(temp_db) as conn:
-        slot_id = int(
-            conn.execute("SELECT id FROM slots WHERE status = 'AVAILABLE' LIMIT 1;").fetchone()[0]
-        )
+    slot_id = int(_future_slot_query(temp_db)[0][0])
 
     barrier = threading.Barrier(len(users))
     successes: list[dict] = []
@@ -203,11 +212,8 @@ def test_concurrent_booking_race_20_users(temp_db: Path) -> None:
 
 def test_partial_unique_index_blocks_direct_sql_double_booking(temp_db: Path) -> None:
     users = _create_users(2)
-    with read_connection(temp_db) as conn:
-        row = conn.execute(
-            "SELECT id, doctor_id FROM slots WHERE status = 'AVAILABLE' LIMIT 1;"
-        ).fetchone()
-        slot_id, doc_id = int(row[0]), int(row[1])
+    row = _future_slot_query(temp_db)[0]
+    slot_id, doc_id = int(row[0]), int(row[1])
 
     booking_service.book_slot(user_id=int(users[0]["id"]), slot_id=slot_id)
 
@@ -228,10 +234,7 @@ def test_partial_unique_index_blocks_direct_sql_double_booking(temp_db: Path) ->
 def test_concurrent_cancel_and_ownership(temp_db: Path) -> None:
     users = _create_users(2)
     owner_id, other_id = int(users[0]["id"]), int(users[1]["id"])
-    with read_connection(temp_db) as conn:
-        slot_id = int(
-            conn.execute("SELECT id FROM slots WHERE status = 'AVAILABLE' LIMIT 1;").fetchone()[0]
-        )
+    slot_id = int(_future_slot_query(temp_db)[0][0])
 
     created = booking_service.book_slot(user_id=owner_id, slot_id=slot_id)["booking"]
     booking_id = int(created["id"])
@@ -272,13 +275,13 @@ def test_concurrent_reschedule_race_preserves_original_bookings(temp_db: Path) -
             int(r[0])
             for r in conn.execute(
                 "SELECT id FROM slots WHERE status = 'AVAILABLE' AND slot_date = ? LIMIT 10;",
-                (dates[0],),
+                (dates[1],),
             ).fetchall()
         ]
         target_slot_id = int(
             conn.execute(
                 "SELECT id FROM slots WHERE status = 'AVAILABLE' AND slot_date = ? LIMIT 1;",
-                (dates[1],),
+                (dates[2],),
             ).fetchone()[0]
         )
 

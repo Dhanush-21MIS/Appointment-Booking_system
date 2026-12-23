@@ -9,8 +9,10 @@ import argparse
 import random
 import sys
 import time
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
@@ -60,12 +62,13 @@ TIME_SLOTS = [
     ("17:00", "17:30"),
     ("18:00", "18:30"),
     ("19:00", "19:30"),
+    ("19:30", "20:00"),
 ]
 
 
 def seed_database(
     *,
-    num_days: int = 5,
+    num_days: int = 7,
     reset: bool = False,
     db_path: Path | None = None,
 ) -> None:
@@ -121,7 +124,7 @@ def seed_database(
             int(r[0]) for r in conn.execute("SELECT id FROM doctors ORDER BY id;").fetchall()
         ]
 
-        base_date = date.today()
+        base_date = datetime.now(IST).date()
         slot_dates = [(base_date + timedelta(days=offset)).isoformat() for offset in range(num_days)]
 
         slot_rows: list[tuple[int, str, str, str]] = []
@@ -153,7 +156,7 @@ def seed_database(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Seed appointment booking SQLite database.")
-    parser.add_argument("--days", type=int, default=5, help="Number of days of slots per doctor.")
+    parser.add_argument("--days", type=int, default=7, help="Number of days of slots per doctor.")
     parser.add_argument("--reset", action="store_true", help="Drop existing data and re-seed.")
     args = parser.parse_args()
     seed_database(num_days=args.days, reset=args.reset)

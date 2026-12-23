@@ -24,6 +24,7 @@ export default function BookingPage({ user, onLogout }) {
 
   const [specialization, setSpecialization] = useState('');
   const [location, setLocation] = useState('');
+  const [searchText, setSearchText] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [page, setPage] = useState(1);
 
@@ -80,6 +81,7 @@ export default function BookingPage({ user, onLogout }) {
       const data = await api.searchDoctors({
         specialization,
         location,
+        search: searchText.trim(),
         date: selectedDate,
         page,
         page_size: 10,
@@ -94,7 +96,7 @@ export default function BookingPage({ user, onLogout }) {
     } finally {
       setLoadingDoctors(false);
     }
-  }, [specialization, location, selectedDate, page]);
+  }, [specialization, location, searchText, selectedDate, page]);
 
   useEffect(() => {
     fetchDoctors();
@@ -232,6 +234,7 @@ export default function BookingPage({ user, onLogout }) {
   function resetFilters() {
     setSpecialization('');
     setLocation('');
+    setSearchText('');
     setPage(1);
   }
 
@@ -274,61 +277,76 @@ export default function BookingPage({ user, onLogout }) {
             <span className="muted">{doctorResult.total} doctors</span>
           </div>
 
-          <div className="filters">
-            <select
-              className="select"
-              aria-label="Specialization"
-              value={specialization}
-              onChange={(e) => {
-                setSpecialization(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All Specializations</option>
-              {filters.specializations.map((spec) => (
-                <option key={spec} value={spec}>
-                  {spec}
-                </option>
-              ))}
-            </select>
+          <div className="filters-stack">
+            <div className="search-row">
+              <input
+                type="search"
+                className="input search-input"
+                aria-label="Search doctor, specialization, or location"
+                placeholder="Search doctor, specialization, or location..."
+                value={searchText}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  setPage(1);
+                }}
+              />
+              <button type="button" className="btn" onClick={resetFilters}>
+                Reset
+              </button>
+            </div>
 
-            <select
-              className="select"
-              aria-label="Location"
-              value={location}
-              onChange={(e) => {
-                setLocation(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All Locations</option>
-              {filters.locations.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc}
-                </option>
-              ))}
-            </select>
+            <div className="filters">
+              <select
+                className="select"
+                aria-label="Specialization"
+                value={specialization}
+                onChange={(e) => {
+                  setSpecialization(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All Specializations</option>
+                {filters.specializations.map((spec) => (
+                  <option key={spec} value={spec}>
+                    {spec}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              className="select"
-              aria-label="Date"
-              value={selectedDate}
-              onChange={(e) => {
-                setSelectedDate(e.target.value);
-                setPage(1);
-                setSelectedSlot(null);
-              }}
-            >
-              {filters.dates.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
+              <select
+                className="select"
+                aria-label="Location"
+                value={location}
+                onChange={(e) => {
+                  setLocation(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All Locations</option>
+                {filters.locations.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
 
-            <button type="button" className="btn" onClick={resetFilters}>
-              Reset
-            </button>
+              <select
+                className="select"
+                aria-label="Date"
+                value={selectedDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                  setPage(1);
+                  setSelectedSlot(null);
+                }}
+              >
+                {filters.dates.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="two-col">
@@ -426,33 +444,37 @@ export default function BookingPage({ user, onLogout }) {
                     {slotPayload.doctor.location} &middot; {slotPayload.date}
                   </p>
 
-                  <div className="slots-grid">
-                    {slotPayload.slots.map((slot) => {
-                      const isAvailable = slot.status === 'AVAILABLE';
-                      const isSelected = selectedSlot?.id === slot.id;
-                      const cls = slot.is_mine
-                        ? 'mine'
-                        : !isAvailable
-                          ? 'booked'
-                          : isSelected
-                            ? 'selected'
-                            : '';
-                      const label = slot.is_mine ? 'Booked (You)' : isAvailable ? 'Available' : 'Booked';
+                  {slotPayload.slots.length === 0 ? (
+                    <p className="muted">No upcoming slots left for this date.</p>
+                  ) : (
+                    <div className="slots-grid">
+                      {slotPayload.slots.map((slot) => {
+                        const isAvailable = slot.status === 'AVAILABLE';
+                        const isSelected = selectedSlot?.id === slot.id;
+                        const cls = slot.is_mine
+                          ? 'mine'
+                          : !isAvailable
+                            ? 'booked'
+                            : isSelected
+                              ? 'selected'
+                              : '';
+                        const label = slot.is_mine ? 'Booked (You)' : isAvailable ? 'Available' : 'Booked';
 
-                      return (
-                        <button
-                          key={slot.id}
-                          type="button"
-                          className={`slot-btn ${cls}`}
-                          disabled={!isAvailable}
-                          onClick={() => setSelectedSlot(isSelected ? null : slot)}
-                        >
-                          {formatSlotRange(slot.start_time, slot.end_time)}
-                          <span className="slot-note">{label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                        return (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            className={`slot-btn ${cls}`}
+                            disabled={!isAvailable}
+                            onClick={() => setSelectedSlot(isSelected ? null : slot)}
+                          >
+                            {formatSlotRange(slot.start_time, slot.end_time)}
+                            <span className="slot-note">{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {selectedSlot && (
                     <div className="confirm-bar">

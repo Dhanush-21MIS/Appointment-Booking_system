@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 from app.db import read_connection, run_write_transaction
 from app.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
@@ -9,6 +10,7 @@ from app.repositories import queries
 VALID_BOOKING_STATUSES = {"CONFIRMED", "CANCELLED", "RESCHEDULED"}
 CLINIC_OPEN_TIME = "10:00"
 CLINIC_CLOSE_TIME = "20:00"
+IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def _format_time_12(time_str: str) -> str:
@@ -27,6 +29,18 @@ def _ensure_within_slot_hours(slot) -> None:
         raise ValidationError(
             "Appointments can only be booked between 10:00 AM and 8:00 PM.",
             code="OUTSIDE_BOOKING_HOURS",
+        )
+
+
+def _ensure_slot_not_past(slot) -> None:
+    now = datetime.now(IST)
+    today_str = now.date().isoformat()
+    if slot["slot_date"] < today_str or (
+        slot["slot_date"] == today_str and slot["start_time"] <= now.strftime("%H:%M")
+    ):
+        raise ValidationError(
+            "This slot time has already passed. Please choose an upcoming slot.",
+            code="PAST_SLOT",
         )
 
 
@@ -67,6 +81,7 @@ def book_slot(
             raise NotFoundError("Appointment slot not found.", code="SLOT_NOT_FOUND")
 
         _ensure_within_slot_hours(slot)
+        _ensure_slot_not_past(slot)
 
         if slot["status"] != "AVAILABLE":
             raise ConflictError(
@@ -237,6 +252,7 @@ def reschedule_booking(
             raise NotFoundError("Target appointment slot not found.", code="SLOT_NOT_FOUND")
 
         _ensure_within_slot_hours(new_slot)
+        _ensure_slot_not_past(new_slot)
 
         if new_slot["status"] != "AVAILABLE":
             raise ConflictError(
