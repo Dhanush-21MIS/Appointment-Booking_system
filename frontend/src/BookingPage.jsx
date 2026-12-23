@@ -52,8 +52,7 @@ export default function BookingPage({ user, onLogout }) {
   const [rescheduleSlots, setRescheduleSlots] = useState([]);
   const [loadingRescheduleSlots, setLoadingRescheduleSlots] = useState(false);
 
-  const [notice, setNotice] = useState(null);
-  const [errorDialog, setErrorDialog] = useState(null);
+  const [dialog, setDialog] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -67,7 +66,7 @@ export default function BookingPage({ user, onLogout }) {
         }
       })
       .catch((err) => {
-        if (active) setErrorDialog({ text: err.message });
+        if (active) setDialog({ type: 'error', text: err.message });
       });
     return () => {
       active = false;
@@ -91,7 +90,7 @@ export default function BookingPage({ user, onLogout }) {
         return data.items[0]?.id ?? null;
       });
     } catch (err) {
-      setErrorDialog({ text: err.message });
+      setDialog({ type: 'error', text: err.message });
     } finally {
       setLoadingDoctors(false);
     }
@@ -116,7 +115,7 @@ export default function BookingPage({ user, onLogout }) {
         return fresh && fresh.status === 'AVAILABLE' ? fresh : null;
       });
     } catch (err) {
-      setErrorDialog({ text: err.message });
+      setDialog({ type: 'error', text: err.message });
     } finally {
       setLoadingSlots(false);
     }
@@ -132,7 +131,7 @@ export default function BookingPage({ user, onLogout }) {
       const rows = await api.listBookings(historyFilter);
       setBookings(rows);
     } catch (err) {
-      setErrorDialog({ text: err.message });
+      setDialog({ type: 'error', text: err.message });
     } finally {
       setLoadingBookings(false);
     }
@@ -149,7 +148,6 @@ export default function BookingPage({ user, onLogout }) {
   async function handleBook() {
     if (!selectedSlot) return;
     setBookingBusy(true);
-    setNotice(null);
     try {
       const res = await api.bookSlot(
         {
@@ -159,7 +157,7 @@ export default function BookingPage({ user, onLogout }) {
         },
         createIdempotencyKey()
       );
-      setNotice({
+      setDialog({
         type: 'success',
         text: `Booked ${res.booking.doctor_name} (${res.booking.slot_date}, ${formatSlotRange(res.booking.start_time, res.booking.end_time)}).`,
       });
@@ -167,7 +165,7 @@ export default function BookingPage({ user, onLogout }) {
       setSelectedSlot(null);
       await refreshAll();
     } catch (err) {
-      setErrorDialog({ text: err.message });
+      setDialog({ type: err.status === 409 ? 'warning' : 'error', text: err.message });
       await Promise.all([fetchSlots(), fetchDoctors()]);
     } finally {
       setBookingBusy(false);
@@ -176,16 +174,15 @@ export default function BookingPage({ user, onLogout }) {
 
   async function handleCancel(booking) {
     setActionBusyId(booking.id);
-    setNotice(null);
     try {
       await api.cancelBooking(booking.id, { expected_version: booking.version });
-      setNotice({ type: 'success', text: 'Appointment cancelled.' });
+      setDialog({ type: 'success', text: 'Appointment cancelled.' });
       if (rescheduleTarget?.id === booking.id) {
         setRescheduleTarget(null);
       }
       await refreshAll();
     } catch (err) {
-      setErrorDialog({ text: err.message });
+      setDialog({ type: err.status === 409 ? 'warning' : 'error', text: err.message });
       await fetchBookings();
     } finally {
       setActionBusyId(null);
@@ -203,7 +200,7 @@ export default function BookingPage({ user, onLogout }) {
         data.slots.filter((s) => s.status === 'AVAILABLE' && s.id !== booking.slot_id)
       );
     } catch (err) {
-      setErrorDialog({ text: err.message });
+      setDialog({ type: 'error', text: err.message });
     } finally {
       setLoadingRescheduleSlots(false);
     }
@@ -211,21 +208,20 @@ export default function BookingPage({ user, onLogout }) {
 
   async function handleReschedule(booking, newSlot) {
     setActionBusyId(booking.id);
-    setNotice(null);
     try {
       const res = await api.rescheduleBooking(booking.id, {
         new_slot_id: newSlot.id,
         expected_booking_version: booking.version,
         expected_slot_version: newSlot.version,
       });
-      setNotice({
+      setDialog({
         type: 'success',
         text: `Rescheduled to ${res.booking.slot_date}, ${formatSlotRange(res.booking.start_time, res.booking.end_time)}.`,
       });
       setRescheduleTarget(null);
       await refreshAll();
     } catch (err) {
-      setErrorDialog({ text: err.message });
+      setDialog({ type: err.status === 409 ? 'warning' : 'error', text: err.message });
       await openReschedule(booking, rescheduleDate);
       await fetchBookings();
     } finally {
@@ -254,18 +250,16 @@ export default function BookingPage({ user, onLogout }) {
       </header>
 
       <main className="container">
-        {notice && <div className={`notice notice-${notice.type}`}>{notice.text}</div>}
-
-        {errorDialog && (
+        {dialog && (
           <div className="modal-backdrop" role="presentation">
-            <div className="modal-box" role="alertdialog" aria-modal="true" aria-label="Message">
-              <p className="modal-text">{errorDialog.text}</p>
+            <div className="modal-box" role="alertdialog" aria-modal="true" aria-label="Notification">
+              <p className="modal-text">{dialog.text}</p>
               <div className="modal-actions">
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
                   autoFocus
-                  onClick={() => setErrorDialog(null)}
+                  onClick={() => setDialog(null)}
                 >
                   OK
                 </button>
