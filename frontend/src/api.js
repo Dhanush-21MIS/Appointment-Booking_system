@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'medislot_token';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 export function getStoredToken() {
   return sessionStorage.getItem(TOKEN_KEY) || '';
@@ -29,17 +30,22 @@ async function request(path, { method = 'GET', body, token, headers = {} } = {})
     reqHeaders.Authorization = `Bearer ${activeToken}`;
   }
 
-  const response = await fetch(path, {
+  const url = `${API_BASE_URL}${path}`;
+  const response = await fetch(url, {
     method,
     headers: reqHeaders,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
+  const contentType = response.headers.get('content-type') || '';
+  const isJson = contentType.includes('application/json');
   let data = null;
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
+  if (isJson) {
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
   }
 
   if (!response.ok) {
@@ -50,6 +56,17 @@ async function request(path, { method = 'GET', body, token, headers = {} } = {})
     const error = new Error(message);
     error.status = response.status;
     error.code = data?.error?.code || 'HTTP_ERROR';
+    throw error;
+  }
+
+  if (!isJson || data === null) {
+    const error = new Error(
+      API_BASE_URL
+        ? `Expected JSON from ${url}, but received ${contentType || 'non-JSON response'}.`
+        : 'API returned HTML instead of JSON. Set VITE_API_BASE_URL to your deployed backend URL.'
+    );
+    error.status = response.status;
+    error.code = 'INVALID_API_RESPONSE';
     throw error;
   }
   return data;
